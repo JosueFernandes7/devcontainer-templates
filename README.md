@@ -16,8 +16,13 @@ devcontainer-templates/
 │   └── .devcontainer/
 │       └── devcontainer.json
 ├── node/
-│   └── .devcontainer/
-│       └── devcontainer.json
+│   ├── .devcontainer/
+│   │   ├── devcontainer.json
+│   │   ├── post-create.sh
+│   │   ├── lint-bootstrap.sh
+│   │   └── lint/            # base ESLint/Prettier configs
+│   └── examples/
+│       └── compose-postgres/
 ├── go/
 │   └── .devcontainer/
 │       └── devcontainer.json
@@ -49,7 +54,34 @@ Each folder contains a self-contained `.devcontainer` setup for that language/st
 - Auto-installs `requirements.txt` or `pyproject.toml` dependencies if present
 - Pip cache persisted via Docker volume
 
-### Node *(planned)*
+### Node
+
+- Base image: `mcr.microsoft.com/devcontainers/typescript-node:24-bookworm` (Node 24 LTS, TypeScript, npm; pnpm and yarn via corepack)
+- **Docker-in-Docker**: the container runs its own Docker daemon, so `docker`, `docker compose` and even nested devcontainers work out of the box
+  - Ports published by `docker compose` answer on `localhost` inside the devcontainer (e.g. Postgres at `localhost:5432`)
+  - Requires a privileged container (handled by the feature)
+  - Image cache persisted per project in the `dind-var-lib-docker-<id>` volume, so rebuilds don't re-download images
+- [`@devcontainers/cli`](https://github.com/devcontainers/cli) installed globally: run `devcontainer up` for another project from inside
+- ESLint + Prettier: editor integration (format on save, ESLint fix on save) plus a **base config bootstrap**, see below
+- Ports 3000 (Nest/Express/Next) and 5173 (Vite) forwarded
+- Auto-installs dependencies with the project's package manager (`pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, else npm)
+- npm/pnpm caches persisted via the `node-pkg-cache` volume
+
+**Lint bootstrap** (`.devcontainer/lint-bootstrap.sh`, runs on every container start):
+
+- Does nothing until the project has a `package.json`, so `nest new .` / `npm create vite@latest .` run on a clean folder and keep their own configs.
+- If there is no ESLint config (`eslint.config.*`, `.eslintrc*`), copies a base `eslint.config.mjs` (JS + typescript-eslint + Prettier compat).
+- If there is no Prettier config (`.prettierrc*`, `prettier.config.*`, `"prettier"` key in `package.json`), copies a base `.prettierrc.json`.
+- Installs the packages those copied configs need (`eslint`, `@eslint/js`, `typescript-eslint`, `typescript` in the range typescript-eslint supports, `eslint-config-prettier`, `globals`, `prettier`) if they are missing.
+- **Never overwrites** an existing config. Once copied, the files belong to your project: edit them freely (add React/Nest plugins, change rules). To opt out, add your own config before opening the container.
+- Run it manually any time: `bash .devcontainer/lint-bootstrap.sh`.
+
+**Postgres example**: `node/examples/compose-postgres/docker-compose.yml`
+
+```bash
+docker compose -f examples/compose-postgres/docker-compose.yml up -d --wait
+# DATABASE_URL=postgres://app:app@localhost:5432/app
+```
 
 ### Go *(planned)*
 
@@ -59,6 +91,22 @@ Each folder contains a self-contained `.devcontainer` setup for that language/st
 
 - [Docker](https://docs.docker.com/get-docker/) (or Docker Engine on Linux/WSL)
 - [VS Code](https://code.visualstudio.com/) with the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+
+## Development
+
+Enable the repo's pre-commit hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It runs `shellcheck` (via Docker), validates every `devcontainer.json`, and, when the commit touches `node/` or `scripts/`, the Node smoke tests. You can run them directly (Docker must be running; takes a few minutes):
+
+```bash
+scripts/test-node.sh                                  # all scenarios
+scripts/test-node.sh scenario_docker_compose          # one scenario
+KEEP=1 scripts/test-node.sh scenario_lint_bootstrap   # keep containers for debugging
+```
 
 ## Contributing
 
