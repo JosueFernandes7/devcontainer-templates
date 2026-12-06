@@ -1,0 +1,44 @@
+{
+    "name": "Node Dev",
+    "image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
+    "features": {
+        // Own Docker daemon inside the container: compose ports answer on localhost,
+        // bind mounts and nested devcontainers resolve paths inside this container.
+        "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    },
+    "mounts": [
+        // Per-project image cache, survives rebuilds.
+        "source=dind-var-lib-docker-${devcontainerId},target=/var/lib/docker,type=volume",
+        "source=node-pkg-cache,target=/home/node/.cache,type=volume"
+    ],
+    "containerEnv": {
+        "npm_config_cache": "/home/node/.cache/npm",
+        "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"
+    },
+    "forwardPorts": [3000, 5173],
+    "postCreateCommand": "bash .devcontainer/post-create.sh",
+    "postStartCommand": "bash .devcontainer/lint-bootstrap.sh",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "dbaeumer.vscode-eslint",
+                "esbenp.prettier-vscode",
+                "ms-azuretools.vscode-docker",
+                "editorconfig.editorconfig"
+            ],
+            "settings": {
+                "editor.formatOnSave": true,
+                "editor.codeActionsOnSave": {
+                    "source.fixAll.eslint": "explicit"
+                },
+                "eslint.useFlatConfig": true,
+                "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+                "[javascriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+                "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+                "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+                "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+                "[jsonc]": { "editor.defaultFormatter": "esbenp.prettier-vscode" }
+            }
+        }
+    }
+}
