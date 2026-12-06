@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Pre-commit gate: shellcheck, devcontainer config validation, and node smoke tests when relevant.
+# Enable with: git config core.hooksPath .githooks
+set -euo pipefail
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT"
+
+step() { printf '\n[pre-commit] %s\n' "$*"; }
+
+run_shellcheck() {
+  local files
+  mapfile -t files < <(git ls-files '*.sh'; echo .githooks/pre-commit)
+  step "shellcheck (${#files[@]} files)"
+  docker run --rm -v "$REPO_ROOT:/mnt" -w /mnt koalaman/shellcheck:stable -x "${files[@]}"
+}
+
+validate_devcontainer_configs() {
+  local configs
+  mapfile -t configs < <(git ls-files '*/.devcontainer/devcontainer.json')
+  step "validate devcontainer.json (${#configs[@]} files)"
+  scripts/test-validate-jsonc.sh >/dev/null
+  node scripts/lib/validate-jsonc.mjs "${configs[@]}"
+}
+
+node_template_changed() {
+  grep -qE '^(node|scripts)/' <<<"$(git diff --cached --name-only)"
+}
+
+main() {
+  run_shellcheck
+  validate_devcontainer_configs
+  if node_template_changed; then
+    step "node smoke tests (takes a few minutes)"
+    scripts/test-node.sh
+  else
+    step "no changes under node/ or scripts/, skipping smoke tests"
+  fi
+  step "all checks passed"
+}
+
+main "$@"
